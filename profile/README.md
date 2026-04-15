@@ -1,14 +1,15 @@
 # LeSearch AI
 
-> **One daemon. One protocol. Any CLI coding agent.**
+> **The open agent control plane.**
+> One Rust daemon. One protocol. Any CLI coding agent.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Status: Phase A.0](https://img.shields.io/badge/status-Phase%20A.0-orange)](https://github.com/LeSearch-AI/lesearch)
 [![Rust MSRV](https://img.shields.io/badge/rust-1.85+-orange)](https://www.rust-lang.org)
 
-**LeSearch** is a self-hosted agent control plane — a single Rust daemon that spawns, observes, isolates, and remotely drives any CLI coding agent: Claude Code, Codex, OpenCode, Gemini CLI, and anything that speaks A2A.
+**LeSearch** is a self-hosted control plane for CLI coding agents. A single Rust daemon spawns, observes, isolates, and policy-gates Claude Code and Codex today — with a wire protocol designed so any A2A-compatible agent can plug in tomorrow.
 
-Built because your terminal shouldn't be a zoo of competing CLIs, each with its own session model, observability story, and security posture.
+Built because your terminal shouldn't be a zoo of competing CLIs — each with its own session model, observability story, and security posture.
 
 ---
 
@@ -16,70 +17,77 @@ Built because your terminal shouldn't be a zoo of competing CLIs, each with its 
 
 | Capability | How |
 |---|---|
-| **Run any agent through one interface** | `lesearch run --provider claude "..."` — uniform CLI, web, Tauri, and (Phase B) native iOS/macOS clients |
-| **Isolation by construction** | Each agent gets a private AgentFS filesystem namespace; one agent can't read another's files |
-| **Signed session history** | Every tool call, output, and state transition lands in JSONL CloudEvents, Ed25519-signed, replayable |
-| **Path-regex search** | `lesearch sessions search '$..data.tool[?(@.command=~"^rm ")]'` via [jsongrep](https://github.com/micahkepe/jsongrep) |
-| **Zero-trust remote access** | OpenZiti overlay + Noise-WS fallback — control agents from phone over LTE |
-| **Policy engine** | AVM sidecar blocks `rm -rf /`, `curl \| sh`, writes to `/etc` — every decision signed-audited |
-| **A2A interop** | Every agent exposes `/.well-known/agent-card.json` — external A2A clients (OpenAI, Google) drive your local agents natively |
+| **Run any agent through one interface** | `lesearch run --provider claude "..."` — uniform CLI, a thin Tauri desktop, and a responsive web UI served on loopback |
+| **Pluggable storage** | `StorageBackend` trait — `PlainDirBackend` by default (no external deps), `AgentFsBackend` opt-in via `--features agentfs` for per-agent filesystem namespaces |
+| **Signed, tamper-evident session history** | JSONL + [JCS (RFC 8785)](https://datatracker.ietf.org/doc/html/rfc8785) canonicalization + Ed25519 signature per event + `prev_hash` chain + signed segment manifests + key-rotation transition manifest |
+| **Path-regex search** | `lesearch sessions search '$..data.tool[?(@.command=~"^rm ")]'` via [jsongrep](https://github.com/micahkepe/jsongrep), plus SQLite FTS5 for substring |
+| **Localhost hardening** | Per-session bearer token + Origin/Host allowlist + OS-auth on sensitive ops. Default bind `127.0.0.1`; remote access is an explicit opt-in in Phase B |
+| **Per-provider policy** | In-process `PolicyEngine` with `enforcement_mode = strict \| audit-only` per provider. Codex runs audit-only with a loud spawn-time warning until it exposes structured tool events |
+| **A2A interop from day 1** | Every agent exposes `/.well-known/agent-card.json`. A2A **1.0.0** is native; older 0.2.x clients connect through a version-negotiated adapter shim |
 
 ---
 
 ## Repositories
 
-### Core
+### Active (rev-0.2 = **monorepo**)
 
 | Repo | Purpose | Status |
 |---|---|---|
-| [**lesearch**](https://github.com/LeSearch-AI/lesearch) | Daemon + CLI + web console + Tauri desktop | Phase A.0 scaffold |
-| [**lesearch-protocol**](https://github.com/LeSearch-AI/lesearch-protocol) | Wire protocol specification (JSON-RPC 2.0 + A2A HTTP) | v0.1 draft |
+| [**lesearch**](https://github.com/LeSearch-AI/lesearch) | Monorepo — daemon, CLI, Tauri shell, responsive web UI, 5–7 crates | Phase A.0 scaffold + implementation in progress |
+| [**lesearch-protocol**](https://github.com/LeSearch-AI/lesearch-protocol) | Wire protocol spec (separate repo so external A2A clients can cite a stable URL) | v0.1 draft |
+| [**.github**](https://github.com/LeSearch-AI/.github) | This page — org profile, Code of Conduct, CONTRIBUTING, SECURITY | Active |
 
-### Phase B (planned)
-
-| Repo | Purpose |
-|---|---|
-| **lesearch-macos** | Native SwiftUI Mac app with per-agent CGVirtualDisplay isolation |
-| **lesearch-ios** | Native SwiftUI iOS app (Ziti + Secure Enclave identity) |
-| **lesearch-macos-display** | CGVirtualDisplay library — visual isolation per agent |
-| **lesearch-avm** | Policy daemon (Rust, lifts from karna + cmux) |
+Everything else — native macOS/iOS apps (if/when Phase B), CGVirtualDisplay research, AVM sidecar split — lives inside the `lesearch` monorepo. **No separate native-app repos.**
 
 ### Archived
 
 | Repo | Purpose |
 |---|---|
-| [**Old-product**](https://github.com/LeSearch-AI/Old-product) | Historical context — the v1 product direction that preceded this rewrite |
-| **lesearch-platform** (private) | Pre-rewrite spec and roadmap hub |
+| [**lesearch-platform**](https://github.com/LeSearch-AI/lesearch-platform) | Pre-rewrite spec hub for the v1 product direction — archived 2026-04-14 |
+| [**Old-product**](https://github.com/LeSearch-AI/Old-product) | Historical v1 application code |
 
 ---
 
 ## Design principles
 
 1. **Self-hosted only.** No cloud, no phone-home, no default telemetry.
-2. **Apache-2.0.** Commercial downstream friction = zero. Forks welcome. No copyleft.
-3. **Single binary.** `brew install lesearch && lesearch run "hello"` in under 60 seconds.
+2. **Apache-2.0.** Commercial downstream friction = zero. Forks welcome. No copyleft contagion.
+3. **Single binary.** `brew install lesearch && lesearch run "hello"` — no external daemons required.
 4. **Protocol-first.** Wire format versioned and additive-only. Clients ≥ 6 months back still work.
-5. **Rust daemon.** MSRV 1.85, edition 2024, `#![forbid(unsafe_code)]`.
-6. **Open by construction.** Every agent exposes A2A; every session is searchable; every decision is auditable.
+5. **Rust.** MSRV 1.85, edition 2024, `#![forbid(unsafe_code)]`.
+6. **Open by construction.** Every agent exposes A2A. Every session is searchable. Every decision is signed-auditable.
+7. **Small surface, big story.** 5–7 crates in one repo, not 19 spread across 6. The reviewers were right.
 
 ---
 
-## Architecture
+## Architecture (v0.1.0)
 
 ```
-L6  Clients                Tauri desktop + web console (Phase A)
-                           Native SwiftUI macOS + iOS (Phase B)
-         ↓ WebSocket + JSON-RPC 2.0 + E2E crypto (X25519 + ChaCha20-Poly1305)
-L5  Transport              OpenZiti overlay + Noise-WS fallback + zrok
-         ↓
-L4  LeSearch Daemon        Rust — protocol router, agent manager, PTY pool, MCP server
-         ├─ L3  AVM        policy + sandbox (signed audit)
-         ├─ L2  A2A        /.well-known/agent-card.json, /message/send, /tasks/*
-         └─ L1  Providers  Claude Code, Codex, OpenCode, Gemini, generic-A2A
-                ↓
-L0  Storage & Context      AgentFS per-agent namespace + JSONL CloudEvents
-                           + jsongrep index + Ed25519 keyring
+┌────────────────────────────────────────────────────────────────┐
+│  Clients:  CLI · Tauri shell · Responsive web UI (loopback)    │
+└──────────────────────────────┬─────────────────────────────────┘
+                               │  WebSocket  JSON-RPC 2.0
+                               │  + binary PTY mux
+┌──────────────────────────────▼─────────────────────────────────┐
+│  LeSearch Daemon (Rust, tokio + axum, single binary)           │
+│  ┌ Protocol router ─┐ ┌ Agent manager ─┐ ┌ A2A gateway ─┐      │
+│  │ JSON-RPC dispatch│ │ state machine  │ │ agent-card   │      │
+│  └──────────────────┘ └────────────────┘ └──────────────┘      │
+│  ┌ In-process policy┐ ┌ Session writer ┐ ┌ FTS5 + jsongrep ┐   │
+│  │ strict | audit   │ │ JCS + Ed25519  │ │ substring + path│   │
+│  └──────────────────┘ └────────────────┘ └─────────────────┘   │
+└──────────┬───────────────────┬───────────────────┬─────────────┘
+           │                   │                   │
+     AgentProvider       StorageBackend      loopback only
+      (trait)              (trait)          (Phase B: Ziti)
+           │                   │
+┌──────────▼─────┐ ┌──────────▼─────┐
+│ claude (strict)│ │ PlainDir (dflt)│
+│ codex  (audit) │ │ AgentFS (feat) │
+└────────────────┘ └────────────────┘
 ```
+
+Remote transport (OpenZiti + Noise-WS), native SwiftUI apps, AVM sidecar split, and additional providers (OpenCode, Gemini CLI, generic-A2A importer) land in Phase B.
 
 ---
 
@@ -88,37 +96,36 @@ L0  Storage & Context      AgentFS per-agent namespace + JSONL CloudEvents
 LeSearch takes a **hybrid posture** toward [paseo](https://github.com/paseo-ai/paseo), the incumbent multi-agent control plane:
 
 - **Contribute upstream** — observability (OTEL tracing), guardrails, input-arbiter as paseo PRs
-- **Keep moats separate** — AgentFS isolation, A2A facade, signed sessions, AVM, Rust daemon live in Apache-2.0 repos under this org
-- **Interop, not replace** — paseo sessions can be launched via LeSearch's dispatch layer; LeSearch agents expose A2A so paseo (or anything else) can drive them
+- **Keep moats separate** — signed sessions, A2A-from-day-1, provider-agnostic adapter layer, in-process policy engine live in Apache-2.0 repos under this org
+- **Interop, not replace** — paseo sessions can be launched from LeSearch's dispatch verb; LeSearch agents expose A2A so paseo (or anything else) can drive them
 
-Why Apache-2.0 instead of AGPL-3.0 (paseo's license): enterprises and downstream products can embed LeSearch without copyleft contagion. See [ADR 0001](https://github.com/LeSearch-AI/lesearch/blob/main/docs/adrs/0001-apache-2.0-license.md) for the full rationale.
+Why Apache-2.0 instead of AGPL-3.0 (paseo's license): enterprises and downstream products can embed LeSearch without copyleft contagion. See [ADR 0001](https://github.com/LeSearch-AI/lesearch/blob/main/docs/adrs/0001-apache-2.0-license.md).
 
 ---
 
-## Roadmap
+## Release gate (v0.1.0)
 
-### Phase A — Dogfoodable daily driver *(in progress)*
+Dogfood is a signal, not the gate. Five hard engineering criteria must pass before cutting v0.1.0:
 
-Daemon core + providers (Claude/Codex/OpenCode) + session storage + A2A facade + session search + web console + Tauri desktop.
+1. **Provider coverage** — Claude Code and Codex both spawn, stream, tool-call, and terminate cleanly
+2. **7-day soak** — daemon runs continuously without restart; memory and handles within NFR budgets
+3. **Memory-leak budget** — RSS growth ≤ 10% over 7 days idle
+4. **Cross-version protocol round-trip** — vN client ↔ vN−1 daemon still handshakes and drives an agent
+5. **Crash + power-loss recovery** — `kill -9` or pull-plug mid-session; daemon restart resumes with signed-session integrity intact
 
-**Exit criterion:** author uses `lesearch` for ≥80% of Claude Code work, two consecutive weeks.
-
-### Phase B — Remote + native + policy
-
-Zero-trust remote via Ziti, native SwiftUI macOS (with CGVirtualDisplay per-agent virtual displays), native SwiftUI iOS, full AVM policy enforcement, dispatch layer for external A2A agents, remote desktop integration.
-
-Full plan: [lesearch/docs/PRD.md](https://github.com/LeSearch-AI/lesearch/blob/main/docs/PRD.md) · [EPICS_AND_STORIES.md](https://github.com/LeSearch-AI/lesearch/blob/main/docs/EPICS_AND_STORIES.md) · [SYSTEM_DESIGN.md](https://github.com/LeSearch-AI/lesearch/blob/main/docs/SYSTEM_DESIGN.md)
+Full plan: [`lesearch/docs/PRD.md`](https://github.com/LeSearch-AI/lesearch/blob/main/docs/PRD.md) · [EPICS_AND_STORIES.md](https://github.com/LeSearch-AI/lesearch/blob/main/docs/EPICS_AND_STORIES.md) · [SYSTEM_DESIGN.md](https://github.com/LeSearch-AI/lesearch/blob/main/docs/SYSTEM_DESIGN.md) · [PRODUCT_SPEC.md](https://github.com/LeSearch-AI/lesearch/blob/main/docs/PRODUCT_SPEC.md)
 
 ---
 
 ## Getting involved
 
 - **Star** [LeSearch-AI/lesearch](https://github.com/LeSearch-AI/lesearch) if this direction resonates
-- **Read** [the PRD](https://github.com/LeSearch-AI/lesearch/blob/main/docs/PRD.md) — 38 functional requirements, 38 non-functional, 12 use cases
-- **Open issues** — the seed issues live in [`docs/issues/`](https://github.com/LeSearch-AI/lesearch/tree/main/docs/issues) for the first five workstreams
-- **Discuss** — organization-wide Discussions are on the way
+- **Read** [the PRD](https://github.com/LeSearch-AI/lesearch/blob/main/docs/PRD.md) — functional requirements, non-functional budgets, personas
+- **Seed issues** live in [`docs/issues/`](https://github.com/LeSearch-AI/lesearch/tree/main/docs/issues) for the first five workstreams
+- **Contribute** — see [CONTRIBUTING.md](https://github.com/LeSearch-AI/.github/blob/main/CONTRIBUTING.md). DCO sign-off required; no CLA.
+- **Security** — see [SECURITY.md](https://github.com/LeSearch-AI/.github/blob/main/SECURITY.md) for disclosure policy.
 
-Contributions require a Developer Certificate of Origin (`Signed-off-by` on commits). No CLA. External dependencies must be MIT, Apache-2.0, BSD, or ISC.
+External dependencies must be MIT, Apache-2.0, BSD, or ISC. AGPL/GPLv3 are disallowed.
 
 ---
 
