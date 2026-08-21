@@ -1,6 +1,34 @@
 # LeSearch AI
 
-> **The open agent control plane.**
+> **Less search, more agents.** Tools for people who run AI coding agents on their own machines — local-first, no cloud in the middle.
+
+## Shipping now — LeSearch Mesh
+
+**Answer your coding agents from your wrist.** An agent hits a permission prompt on
+your Mac and stops dead; your Apple Watch buzzes with the machine, the session and the
+actual question; you tap **Continue** and it carries on. No account, no relay — your
+phone talks straight to a daemon on a machine you own, over your own Tailscale
+tailnet or LAN.
+
+**[mesh.lesearch.ai](https://mesh.lesearch.ai)** ·
+**[Join the TestFlight beta](https://testflight.apple.com/join/pVYPTxc7)** ·
+**[Source](https://github.com/LeSearch-AI/mesh)** (MIT — apps, daemon, CLI, all of it)
+
+```sh
+curl -fsSL https://github.com/LeSearch-AI/mesh-install/releases/latest/download/install.sh | sh
+mesh pair            # 8-character code — pairs your phone, no signup
+mesh hooks install   # a blocked agent now reaches your wrist
+```
+
+| Repo | What it is |
+|---|---|
+| [**mesh**](https://github.com/LeSearch-AI/mesh) | The product: watchOS + iOS + Mac menu bar apps, `meshd` daemon (Bun/TS), `mesh` CLI, landing page |
+| [**mesh-install**](https://github.com/LeSearch-AI/mesh-install) | One curl command to install/upgrade/uninstall the mesh stack — launchd/systemd, reboot-persistent |
+
+---
+
+## In research — the LeSearch control plane
+
 > One Rust daemon. One protocol. Any CLI coding agent.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
@@ -35,6 +63,8 @@ Built because your terminal shouldn't be a zoo of competing CLIs — each with i
 |---|---|---|
 | [**lesearch**](https://github.com/LeSearch-AI/lesearch) | Monorepo — daemon, CLI, Tauri shell, responsive web UI, 5–7 crates | Phase A.0 scaffold + implementation in progress |
 | [**lesearch-protocol**](https://github.com/LeSearch-AI/lesearch-protocol) | Wire protocol spec (separate repo so external A2A clients can cite a stable URL) | v0.1 draft |
+| [**mesh**](https://github.com/LeSearch-AI/mesh) | LeSearch Mesh — the shipping product (see above) | Beta on TestFlight |
+| [**mesh-install**](https://github.com/LeSearch-AI/mesh-install) | Installer for the mesh stack | Shipping |
 | [**.github**](https://github.com/LeSearch-AI/.github) | This page — org profile, Code of Conduct, CONTRIBUTING, SECURITY | Active |
 
 Everything else — native macOS/iOS apps (if/when Phase B), CGVirtualDisplay research, AVM sidecar split — lives inside the `lesearch` monorepo. **No separate native-app repos.**
@@ -132,9 +162,9 @@ External dependencies must be MIT, Apache-2.0, BSD, or ISC. AGPL/GPLv3 are disal
 ## Contact
 
 - **Maintainer:** [Arya Teja Rudraraju](https://github.com/aryateja2106) — [aryateja.com](https://aryateja.com)
-- **Website:** `lesearch.ai` *(coming soon)*
+- **Website:** [lesearch.ai](https://lesearch.ai) · [mesh.lesearch.ai](https://mesh.lesearch.ai)
 - **License:** Apache License 2.0
 
 ---
 
-*Built in the open. Built in SF. Built for the terminal that agents actually live in.*
+*Built in the open. Built for the terminal that agents actually live in.*
